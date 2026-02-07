@@ -8,7 +8,7 @@ interface AgentCardProps {
   return30d: string;
   winRate: string;
   sharpe: string;
-  features: string[];
+  features?: string[];
   performanceFee: string;
   onDeploy: () => void;
 }
@@ -62,19 +62,21 @@ export default function AgentCard({
       </div>
 
       {/* Features */}
-      <div className="p-7 border-t border-dark-lighter">
-        <div className="text-sm font-bold text-text-dim uppercase tracking-wider mb-4">
-          Key Features
+      {features && features.length > 0 && (
+        <div className="p-7 border-t border-dark-lighter">
+          <div className="text-sm font-bold text-text-dim uppercase tracking-wider mb-4">
+            Key Features
+          </div>
+          <ul className="list-none mb-6">
+            {features.map((f) => (
+              <li key={f} className="py-2 text-text-dim text-sm flex items-center gap-2">
+                <span className="text-success font-black">&#10003;</span>
+                {f}
+              </li>
+            ))}
+          </ul>
         </div>
-        <ul className="list-none mb-6">
-          {features.map((f) => (
-            <li key={f} className="py-2 text-text-dim text-sm flex items-center gap-2">
-              <span className="text-success font-black">&#10003;</span>
-              {f}
-            </li>
-          ))}
-        </ul>
-      </div>
+      )}
 
       {/* Pricing / CTA */}
       <div className="flex justify-between items-center px-7 py-5 bg-dark-lighter border-t border-primary">

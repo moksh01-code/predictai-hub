@@ -1,137 +1,103 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Navbar from '@/components/Navbar';
 import AgentCard from '@/components/AgentCard';
+import { AgentCardSkeleton } from '@/components/LoadingSkeleton';
+import { useAuth } from '@/contexts/AuthContext';
+import * as api from '@/lib/api';
+import type { AgentType } from '@/lib/types';
 
-const agents = [
-  {
-    id: 'arbitrage_max',
-    name: 'ArbitrageMax Pro',
-    icon: '\u26A1',
-    category: 'Arbitrage',
-    description:
-      'Multi-platform arbitrage specialist. Scans Polymarket, Kalshi, Manifold, and PredictIt for price discrepancies. Executes trades in milliseconds.',
-    return30d: '+18.7%',
-    winRate: '94%',
-    sharpe: '2.8',
-    features: [
-      'Scans 4 platforms every 5 seconds',
-      'Sub-500ms execution speed',
-      'Auto-hedging across platforms',
-      'Gas optimization for profit max',
-      'Kelly Criterion position sizing',
-    ],
-    performanceFee: '10%',
-  },
-  {
-    id: 'sports_edge',
-    name: 'SportsEdge AI',
-    icon: '\uD83C\uDFC0',
-    category: 'Sports',
-    description:
-      'Sports betting specialist with sportsbook integration. Covers NBA, NFL, Soccer with statistical models and ML predictions.',
-    return30d: '+24.3%',
-    winRate: '71%',
-    sharpe: '3.1',
-    features: [
-      'NBA, NFL, Soccer coverage',
-      'Real-time injury monitoring',
-      'Odds comparison with sportsbooks',
-      'Statistical models + ML',
-      'Live in-game adjustments',
-    ],
-    performanceFee: '15%',
-  },
-  {
-    id: 'crypto_pulse',
-    name: 'CryptoPulse Agent',
-    icon: '\u20BF',
-    category: 'Crypto',
-    description:
-      'Cryptocurrency price prediction specialist. Correlates prediction markets with futures, spot markets, and funding rates.',
-    return30d: '+31.2%',
-    winRate: '68%',
-    sharpe: '2.4',
-    features: [
-      'BTC, ETH, SOL predictions',
-      'Futures market correlation',
-      'Funding rate analysis',
-      'Technical indicators suite',
-      'Volatility-based sizing',
-    ],
-    performanceFee: '15%',
-  },
-  {
-    id: 'politics_pro',
-    name: 'PoliticsPro Agent',
-    icon: '\uD83D\uDDF3\uFE0F',
-    category: 'Politics',
-    description:
-      'Election and political event specialist. Aggregates polls, betting odds, expert forecasts for state-by-state analysis.',
-    return30d: '+16.8%',
-    winRate: '78%',
-    sharpe: '2.9',
-    features: [
-      'US elections specialist',
-      'Poll aggregation engine',
-      'State-by-state modeling',
-      'Betting market correlation',
-      'Expert forecast integration',
-    ],
-    performanceFee: '12%',
-  },
-  {
-    id: 'whale_tracker',
-    name: 'Whale Tracker',
-    icon: '\uD83D\uDC0B',
-    category: 'Arbitrage',
-    description:
-      'Copy-trades top performers. Identifies and follows large positions by successful traders with proven track records.',
-    return30d: '+22.1%',
-    winRate: '73%',
-    sharpe: '2.6',
-    features: [
-      'Tracks top 100 wallets',
-      'Position size matching',
-      'Configurable delay (instant-24h)',
-      'Risk-adjusted copying',
-      'Performance attribution',
-    ],
-    performanceFee: '20%',
-  },
-  {
-    id: 'news_sentiment',
-    name: 'NewsPulse AI',
-    icon: '\uD83D\uDCF0',
-    category: 'Arbitrage',
-    description:
-      'News and sentiment analysis agent. Monitors Twitter, Reddit, news feeds for market-moving events before prices adjust.',
-    return30d: '+19.4%',
-    winRate: '66%',
-    sharpe: '2.2',
-    features: [
-      'Real-time news monitoring',
-      'NLP sentiment analysis',
-      'Twitter/Reddit integration',
-      'Breaking news alerts',
-      'Pre-market positioning',
-    ],
-    performanceFee: '12%',
-  },
-];
+const CATEGORY_ICONS: Record<string, string> = {
+  arbitrage: '\u26A1',
+  sports: '\uD83C\uDFC0',
+  crypto: '\u20BF',
+  politics: '\uD83D\uDDF3\uFE0F',
+  default: '\uD83E\uDD16',
+};
 
 export default function AgentStore() {
+  const router = useRouter();
+  const { user } = useAuth();
+  const [agentTypes, setAgentTypes] = useState<AgentType[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
 
-  const filtered = agents.filter((a) => {
-    const matchCat = category === 'all' || a.category.toLowerCase() === category;
+  // Deploy modal state
+  const [deployTarget, setDeployTarget] = useState<AgentType | null>(null);
+  const [capital, setCapital] = useState('1000');
+  const [riskLevel, setRiskLevel] = useState('moderate');
+  const [deploying, setDeploying] = useState(false);
+  const [deployError, setDeployError] = useState('');
+
+  useEffect(() => {
+    async function load() {
+      try {
+        const types = await api.getAgentTypes();
+        setAgentTypes(types);
+      } catch (err) {
+        setError(api.getErrorMessage(err));
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, []);
+
+  const filtered = agentTypes.filter((a) => {
+    const matchCat = category === 'all' || (a.category || '').toLowerCase() === category;
     const matchSearch =
-      a.name.toLowerCase().includes(search.toLowerCase()) ||
-      a.description.toLowerCase().includes(search.toLowerCase());
+      a.agent_name.toLowerCase().includes(search.toLowerCase()) ||
+      (a.description || '').toLowerCase().includes(search.toLowerCase());
     return matchCat && matchSearch;
   });
+
+  const categories = Array.from(new Set(agentTypes.map((a) => (a.category || '').toLowerCase()).filter(Boolean)));
+
+  const handleDeploy = async () => {
+    if (!user) {
+      router.push('/login');
+      return;
+    }
+    if (!deployTarget) return;
+
+    const capitalNum = parseFloat(capital);
+    if (isNaN(capitalNum) || capitalNum <= 0) {
+      setDeployError('Please enter a valid capital amount');
+      return;
+    }
+
+    setDeploying(true);
+    setDeployError('');
+    try {
+      await api.deployAgent({
+        agent_type: deployTarget.agent_type_id,
+        config: {
+          capital_allocation: capitalNum,
+          risk_level: riskLevel,
+        },
+      });
+      router.push('/dashboard');
+    } catch (err) {
+      setDeployError(api.getErrorMessage(err));
+    } finally {
+      setDeploying(false);
+    }
+  };
+
+  const openDeployModal = (agentType: AgentType) => {
+    if (!user) {
+      router.push('/login');
+      return;
+    }
+    setDeployTarget(agentType);
+    setCapital('1000');
+    setRiskLevel('moderate');
+    setDeployError('');
+  };
 
   return (
     <main>
@@ -146,22 +112,11 @@ export default function AgentStore() {
           </p>
         </div>
 
-        {/* Stats */}
-        <div className="grid grid-cols-6 gap-4 mb-10">
-          {[
-            { n: '10', l: 'Active Agents' },
-            { n: '2,847', l: 'Total Deployments' },
-            { n: '$12.4M', l: 'Volume Traded' },
-            { n: '68%', l: 'Avg Win Rate' },
-            { n: '2.9', l: 'Avg Sharpe Ratio' },
-            { n: '+24%', l: 'Avg 30D Return' },
-          ].map((s) => (
-            <div key={s.l} className="bg-dark-card p-5 rounded-lg text-center">
-              <div className="text-2xl font-black text-primary font-mono">{s.n}</div>
-              <div className="text-[11px] text-text-dim mt-1">{s.l}</div>
-            </div>
-          ))}
-        </div>
+        {error && (
+          <div className="bg-danger/10 border border-danger rounded-lg p-4 mb-8 text-danger text-sm">
+            {error}
+          </div>
+        )}
 
         {/* Filters */}
         <div className="flex gap-4 mb-10 p-5 bg-dark-card rounded-xl border border-dark-lighter">
@@ -175,10 +130,9 @@ export default function AgentStore() {
               className="w-full p-3 bg-dark border border-dark-lighter rounded-lg text-text-main text-sm focus:outline-none focus:border-primary"
             >
               <option value="all">All Categories</option>
-              <option value="arbitrage">Arbitrage</option>
-              <option value="sports">Sports</option>
-              <option value="politics">Politics</option>
-              <option value="crypto">Crypto</option>
+              {categories.map((c) => (
+                <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>
+              ))}
             </select>
           </div>
           <div className="flex-1">
@@ -197,23 +151,95 @@ export default function AgentStore() {
 
         {/* Agent Grid */}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(450px,1fr))] gap-8 mb-16">
-          {filtered.map((agent) => (
-            <AgentCard
-              key={agent.id}
-              name={agent.name}
-              icon={agent.icon}
-              category={agent.category}
-              description={agent.description}
-              return30d={agent.return30d}
-              winRate={agent.winRate}
-              sharpe={agent.sharpe}
-              features={agent.features}
-              performanceFee={agent.performanceFee}
-              onDeploy={() => alert(`Deploy ${agent.name} - TODO: implement`)}
-            />
-          ))}
+          {loading ? (
+            [...Array(6)].map((_, i) => <AgentCardSkeleton key={i} />)
+          ) : filtered.length === 0 ? (
+            <div className="col-span-full text-center py-12">
+              <p className="text-xl text-text-dim">No agents found</p>
+            </div>
+          ) : (
+            filtered.map((agent) => (
+              <AgentCard
+                key={agent.agent_type_id}
+                name={agent.agent_name}
+                icon={CATEGORY_ICONS[(agent.category || '').toLowerCase()] || CATEGORY_ICONS.default}
+                category={agent.category || 'General'}
+                description={agent.description || ''}
+                return30d={agent.avg_30d_return_pct != null ? `+${agent.avg_30d_return_pct.toFixed(1)}%` : 'N/A'}
+                winRate={agent.avg_win_rate != null ? `${(agent.avg_win_rate * 100).toFixed(0)}%` : 'N/A'}
+                sharpe={agent.avg_sharpe_ratio != null ? agent.avg_sharpe_ratio.toFixed(1) : 'N/A'}
+                performanceFee={agent.performance_fee_pct != null ? `${agent.performance_fee_pct}%` : '10%'}
+                onDeploy={() => openDeployModal(agent)}
+              />
+            ))
+          )}
         </div>
       </div>
+
+      {/* Deploy Modal */}
+      {deployTarget && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
+          <div className="bg-dark-card rounded-2xl border border-dark-lighter w-full max-w-lg p-10">
+            <h2 className="text-2xl font-black mb-2">Deploy {deployTarget.agent_name}</h2>
+            <p className="text-text-dim text-sm mb-8">
+              Configure your agent before deployment
+            </p>
+
+            {deployError && (
+              <div className="bg-danger/10 border border-danger rounded-lg p-4 mb-6 text-danger text-sm">
+                {deployError}
+              </div>
+            )}
+
+            <div className="space-y-5">
+              <div>
+                <label className="block text-xs text-text-dim uppercase tracking-wider mb-2">
+                  Capital Allocation ($)
+                </label>
+                <input
+                  type="number"
+                  min="100"
+                  step="100"
+                  value={capital}
+                  onChange={(e) => setCapital(e.target.value)}
+                  className="w-full p-3 bg-dark border border-dark-lighter rounded-lg text-text-main text-sm focus:outline-none focus:border-primary"
+                  placeholder="1000"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-text-dim uppercase tracking-wider mb-2">
+                  Risk Level
+                </label>
+                <select
+                  value={riskLevel}
+                  onChange={(e) => setRiskLevel(e.target.value)}
+                  className="w-full p-3 bg-dark border border-dark-lighter rounded-lg text-text-main text-sm focus:outline-none focus:border-primary"
+                >
+                  <option value="conservative">Conservative</option>
+                  <option value="moderate">Moderate</option>
+                  <option value="aggressive">Aggressive</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex gap-4 mt-8">
+              <button
+                onClick={() => setDeployTarget(null)}
+                className="flex-1 px-6 py-3 bg-dark border border-dark-lighter rounded-lg text-text-dim text-sm font-bold hover:border-text-dim transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeploy}
+                disabled={deploying}
+                className="flex-1 cta-button cursor-pointer border-none disabled:opacity-50"
+              >
+                {deploying ? 'Deploying...' : 'Deploy Agent'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

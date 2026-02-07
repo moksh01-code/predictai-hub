@@ -63,3 +63,56 @@ export interface User {
   subscription_tier: string;
   max_active_agents: number;
 }
+
+// Auth request/response types
+export interface RegisterRequest {
+  email: string;
+  username: string;
+  password: string;
+  full_name?: string;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface TokenResponse {
+  access_token: string;
+  token_type: string;
+}
+
+// Agent deployment types
+export interface AgentConfig {
+  capital_allocation: number;
+  max_position_size?: number;
+  risk_level?: string;
+  platforms?: string[];
+  min_profit_threshold?: number;
+  max_daily_loss_pct?: number;
+  auto_compound?: boolean;
+}
+
+export interface DeployAgentRequest {
+  agent_type: string;
+  config: AgentConfig;
+}
+
+export interface DeployAgentResponse {
+  agent_id: string;
+  status: string;
+}
+
+// API list response wrappers
+export interface AgentsListResponse {
+  agents: Agent[];
+}
+
+export interface AgentTypesListResponse {
+  agent_types: AgentType[];
+}
+
+export interface TradesListResponse {
+  trades: Trade[];
+  total: number;
+}
